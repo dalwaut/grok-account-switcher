@@ -19,8 +19,8 @@
   .c { position: fixed; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
        color: #fff; font-weight: 600; user-select: none; cursor: pointer;
        box-shadow: 0 2px 10px rgba(0,0,0,.35); transition: transform .18s ease, left .2s ease, top .2s ease, opacity .2s ease; }
-  .c img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .main { width: ${SIZE}px; height: ${SIZE}px; font-size: 18px; background: #222; border: 2px solid rgba(255,255,255,.85); cursor: grab; }
+  .c img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; -webkit-user-drag: none; }
+  .main { width: ${SIZE}px; height: ${SIZE}px; font-size: 18px; background: #222; border: 2px solid rgba(255,255,255,.85); cursor: grab; touch-action: none; -webkit-user-drag: none; }
   .main.dragging { cursor: grabbing; transition: none; transform: scale(1.06); }
   .main.unsaved { border-color: #f5b301; animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(245,179,1,.35); } }
@@ -60,7 +60,7 @@
     el.style.background = acc.color || "#555";
     if (acc.avatar) {
       const img = document.createElement("img");
-      img.src = acc.avatar; img.alt = "";
+      img.src = acc.avatar; img.alt = ""; img.draggable = false;
       img.onerror = () => { img.remove(); el.textContent = initials(acc.name); };
       el.appendChild(img);
     } else el.textContent = initials(acc.name);
@@ -134,28 +134,43 @@
     wrap.appendChild(main);
   }
 
+  // Click = open/close the picker. Press and move, or press and hold, = move it.
+  // The press is preventDefault'ed and the picture is not draggable: otherwise
+  // the browser starts dragging the <img> itself (Grok even took it as a file
+  // drop), cancels our pointer stream, and only a second press ever moved it.
+  const HOLD_MS = 250;
   function attachDrag(main) {
     main.onpointerdown = (e) => {
       if (e.button !== 0) return;
+      e.preventDefault();
       const sx = e.clientX, sy = e.clientY, px = pos.x, py = pos.y;
-      let moved = false;
+      let dragging = false;
+      const lift = () => {
+        if (dragging) return;
+        dragging = true; open = false; hideTip();
+        wrap.classList.remove("open"); main.classList.add("dragging");
+      };
+      const hold = setTimeout(lift, HOLD_MS);
       main.setPointerCapture(e.pointerId);
       main.onpointermove = (m) => {
-        if (!moved) {
+        if (!dragging) {
           if (Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
-          moved = true; open = false; hideTip();
-          wrap.classList.remove("open"); main.classList.add("dragging");
+          clearTimeout(hold); lift();
         }
         pos.x = px + m.clientX - sx; pos.y = py + m.clientY - sy; clampPos();
         main.style.left = pos.x - SIZE / 2 + "px"; main.style.top = pos.y - SIZE / 2 + "px";
       };
-      main.onpointerup = main.onpointercancel = () => {
+      const finish = (clicked) => {
+        clearTimeout(hold);
         main.onpointermove = main.onpointerup = main.onpointercancel = null;
-        if (moved) chrome.storage.local.set({ pos: { x: pos.x / innerWidth, y: pos.y / innerHeight } });
-        else open = !open;
+        if (dragging) chrome.storage.local.set({ pos: { x: pos.x / innerWidth, y: pos.y / innerHeight } });
+        else if (clicked) open = !open;
         hideTip(); render();
       };
+      main.onpointerup = () => finish(true);
+      main.onpointercancel = () => finish(false);
     };
+    main.ondragstart = (e) => e.preventDefault();
   }
 
   async function switchTo(acc) {
