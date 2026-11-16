@@ -10,6 +10,7 @@ pictures. Click one and Grok reloads, signed in as that account.
 ![The switcher bubble fanned out on grok.com](docs/demo.png)
 
 - Drag the bubble anywhere; it stays where you leave it.
+- Size, shape, ring colour and fade are all adjustable.
 - Profile pictures are picked up automatically.
 - Nothing leaves your computer: no servers, no analytics, no accounts of ours.
 
@@ -45,6 +46,20 @@ account.
 
 **Manage.** Right-click an account circle to rename it, set your own picture
 (an image URL), or remove it.
+
+**Make it yours.** Click the bubble, then the gear. You can change:
+
+- **Size:** from a small 28px dot up to 72px
+- **Shape:** circle or rounded square
+- **Ring colour:** white, green, blue, purple, orange, pink, or no ring
+- **Opacity when idle:** the bubble fades back when you're not using it
+- **Show account names:** labels under each account circle
+
+Changes apply as you make them. **Reset position** brings the bubble back to
+the corner, and **Reset all** restores the defaults.
+
+**Move it.** Press on the bubble and drag, or press and hold for a moment. A
+quick click opens the account picker.
 
 > **Use + rather than Grok's own "Sign out".** Signing out through Grok may end
 > that login on xAI's side too, in which case the saved copy stops working and
