@@ -86,26 +86,6 @@ async function stashActive(st) {
   a.signedOut = false;
 }
 
-// Take every Grok tab off the site before its cookies are touched. A Grok page
-// left running through a switch keeps making requests while the cookies are
-// gone or half restored, and the saved logins kept coming back signed out
-// (measured 2026-12-08: three accounts in one day, each on a switch to it).
-// With no Grok page alive, nothing can talk to xAI in the middle of a switch.
-const SITE_TABS = ["https://grok.com/*", "https://*.grok.com/*", "https://x.ai/*", "https://*.x.ai/*"];
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function park() {
-  const here = chrome.runtime.getURL("switching.html");
-  const tabs = await chrome.tabs.query({ url: SITE_TABS }).catch(() => []);
-  for (const t of tabs) await chrome.tabs.update(t.id, { url: here }).catch(() => {});
-  for (let i = 0; i < 40; i++) {
-    const left = await chrome.tabs.query({ url: SITE_TABS }).catch(() => []);
-    if (!left.length) break;
-    await sleep(50);
-  }
-  await sleep(150); // let the old page's workers and in-flight requests die
-  return tabs.map((t) => t.id);
-}
-
 async function go(tabId) {
   if (tabId != null) await chrome.tabs.update(tabId, { url: HOME }).catch(() => {});
 }
@@ -162,12 +142,11 @@ const ops = {
     const target = st.accounts.find((x) => x.id === id);
     if (!target) throw new Error("no such account");
     await stashActive(st);
-    const parked = await park();
     await clearCookies();
     await clearSiteData();
     await restore(target.cookies);
     await save({ accounts: st.accounts, activeId: id });
-    for (const t of new Set([tabId, ...parked])) await go(t);
+    await go(tabId);
     return publicState();
   },
 
@@ -187,11 +166,10 @@ const ops = {
   async addAnother(_m, tabId) {
     const st = await load();
     await stashActive(st);
-    const parked = await park();
     await clearCookies();
     await clearSiteData();
     await save({ accounts: st.accounts, activeId: null });
-    for (const t of new Set([tabId, ...parked])) await go(t);
+    await go(tabId);
     return publicState();
   },
 

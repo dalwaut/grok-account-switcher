@@ -21,18 +21,12 @@ function world() {
       set: async (d) => { const c = { domain: d.domain || new URL(d.url).hostname, hostOnly: !d.domain, path: d.path, name: d.name, value: d.value, secure: d.secure, httpOnly: d.httpOnly, sameSite: d.sameSite, expirationDate: d.expirationDate, session: !d.expirationDate }; jar = jar.filter((x) => key(x) !== key(c)); jar.push(c); },
     },
     browsingData: { remove: async () => {} },
-    // one Grok tab; `log` records, in order, where the tab is and when cookies change
-    tabs: {
-      query: async () => (tab.url.startsWith("https://grok.com/") ? [{ id: 1, url: tab.url }] : []),
-      update: async (id, { url }) => { tab.url = url; log.push("tab:" + (url.startsWith("https://grok.com/") ? "grok" : "parked")); },
-    },
-    runtime: { onMessage: { addListener: () => {} }, getURL: (p) => "chrome-extension://test/" + p },
+    tabs: { update: async () => {} },
+    runtime: { onMessage: { addListener: () => {} } },
   };
-  const tab = { url: "https://grok.com/" }; const log = [];
-  for (const k of ["remove", "set"]) { const f = chrome.cookies[k]; chrome.cookies[k] = async (d) => { log.push(tab.url.startsWith("https://grok.com/") ? "cookie-change-with-grok-open" : "cookie-change"); return f(d); }; }
-  const ctx = vm.createContext({ chrome, setTimeout, console: { warn() {}, log() {} }, crypto, fetch: async () => { throw new Error("no network"); }, URL });
+  const ctx = vm.createContext({ chrome, console: { warn() {}, log() {} }, crypto, fetch: async () => { throw new Error("no network"); }, URL });
   vm.runInContext(src + "\n;globalThis.ops = ops;", ctx);
-  return { ops: ctx.ops, store, log, signIn: (who) => { jar = jar.filter((c) => !/^sso/.test(c.name)); for (const n of ["sso", "sso-rw"]) jar.push({ domain: ".grok.com", hostOnly: false, path: "/", name: n, value: `${n}-of-${who}`, secure: true, httpOnly: true, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); jar.push({ domain: "grok.com", hostOnly: true, path: "/", name: "i18nextLng", value: "en", secure: false, httpOnly: false, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); },
+  return { ops: ctx.ops, store, signIn: (who) => { jar = jar.filter((c) => !/^sso/.test(c.name)); for (const n of ["sso", "sso-rw"]) jar.push({ domain: ".grok.com", hostOnly: false, path: "/", name: n, value: `${n}-of-${who}`, secure: true, httpOnly: true, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); jar.push({ domain: "grok.com", hostOnly: true, path: "/", name: "i18nextLng", value: "en", secure: false, httpOnly: false, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); },
     signOut: () => { jar = jar.filter((c) => !/^sso/.test(c.name)); }, who: () => (jar.find((c) => c.name === "sso")?.value || "nobody").replace("sso-of-", "") };
 }
 const slot = (w, name) => w.store.accounts.find((a) => a.name === name);
@@ -86,19 +80,5 @@ await t("adding another account from a signed-out slot does not wipe it either",
   w.signOut(); await w.ops.addAnother({}, 1);
   assert.ok(slot(w, "B").cookies.some((c) => c.value === "sso-of-B"));
   assert.equal(slot(w, "B").signedOut, true);
-});
-await t("no cookie is touched while a Grok page is open: the tab is parked first, then sent back", async () => {
-  const w = await twoAccounts();
-  w.log.length = 0;
-  await w.ops.switch({ id: slot(w, "A").id }, 1);
-  assert.equal(w.log[0], "tab:parked");
-  assert.ok(w.log.includes("cookie-change"));
-  assert.ok(!w.log.includes("cookie-change-with-grok-open"), "cookies changed under a live Grok page");
-  assert.equal(w.log.at(-1), "tab:grok");
-  w.log.length = 0;
-  await w.ops.addAnother({}, 1);
-  assert.equal(w.log[0], "tab:parked");
-  assert.ok(!w.log.includes("cookie-change-with-grok-open"));
-  assert.equal(w.log.at(-1), "tab:grok");
 });
 console.log(`${n} passed`);
