@@ -217,6 +217,21 @@ const ops = {
   },
 };
 
+// One operation at a time. Each one loads the whole account list, waits on
+// cookies or the network, and saves the whole list back; two running together
+// meant the slower one saved a stale list over the login a switch had just
+// stored (reproduced in test/guard.test.mjs, 2026-12-08). A stuck operation
+// gives up its turn after 20 s so the bubble cannot be locked out for good.
+let turn = Promise.resolve();
+for (const [name, fn] of Object.entries(ops)) {
+  ops[name] = (...args) => {
+    const run = turn.then(() => fn(...args));
+    const done = run.then(() => {}, () => {});
+    turn = Promise.race([done, new Promise((r) => setTimeout(r, 20000))]);
+    return run;
+  };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   const fn = ops[msg?.op];
   if (!fn) return false;
