@@ -40,6 +40,10 @@
   .open .item { opacity: 1; transform: scale(1); pointer-events: auto; }
   .item:hover { transform: scale(1.12); }
   .item.active { border: 3px solid #4ade80; }
+  .item.out { border: 2px dashed #f59e0b; }
+  .item.out { color: rgba(255,255,255,.5); }
+  .item.out img { filter: grayscale(1); opacity: .45; }
+  .item.out.active { border: 3px dashed #f59e0b; }
   .item.add { background: #3a3a3a; font-size: calc(var(--item) * .55); font-weight: 400; }
   .item.gear { background: #2a2a2e; color: #e5e5e5; }
   .label { position: fixed; pointer-events: none; color: #fff; font-size: 11px; font-weight: 500; white-space: nowrap;
@@ -154,7 +158,7 @@
     const spread = Math.min(MAXSPREAD, ((n - 1) * GAP) / R);
     items.forEach((it, i) => {
       const el = document.createElement("div");
-      el.className = "c item" + (it.add ? " add" : "") + (it.gear ? " gear" : "") + (it.acc && it.acc.id === state.activeId ? " active" : "");
+      el.className = "c item" + (it.add ? " add" : "") + (it.gear ? " gear" : "") + (it.acc && it.acc.id === state.activeId ? " active" : "") + (it.acc && it.acc.signedOut ? " out" : "");
       const ang = n === 1 ? base : base - spread / 2 + (spread * i) / (n - 1);
       // Keep every circle fully on screen, even when the bubble hugs an edge.
       const e = ITEM / 2 + 4;
@@ -173,7 +177,7 @@
         el.onclick = (e) => { e.stopPropagation(); addClicked(mode); };
       } else {
         face(el, it.acc, "?");
-        el.dataset.tip = it.acc.name + (it.acc.id === state.activeId ? " (current)" : "");
+        el.dataset.tip = it.acc.name + (it.acc.signedOut ? " (signed out)" : it.acc.id === state.activeId ? " (current)" : "");
         el.onclick = (e) => { e.stopPropagation(); switchTo(it.acc); };
         el.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); manage(it.acc); };
       }
@@ -183,7 +187,7 @@
       if (settings.names && it.acc) {
         const lb = document.createElement("div");
         lb.className = "label";
-        lb.textContent = it.acc.name;
+        lb.textContent = it.acc.name + (it.acc.signedOut ? " · signed out" : "");
         wrap.appendChild(lb);
         const w = lb.offsetWidth;
         lb.style.left = clamp(cx - w / 2, 4, innerWidth - w - 4) + "px";

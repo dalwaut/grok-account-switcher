@@ -66,14 +66,24 @@ async function clearSiteData() {
 // Logged in = an x.ai session cookie is present. Name measured on 2026-11-14
 // as sso / sso-rw; anything sso* counts.
 async function loggedIn() {
-  return (await snapshot()).some((c) => /^sso/.test(c.name));
+  return hasLogin(await snapshot());
 }
 
+const hasLogin = (cookies) => (cookies || []).some((c) => /^sso/.test(c.name));
+
+// Save the active account's current cookies, unless the browser is signed out.
+// A signed-out jar (session ended on xAI's side, or signed out by hand) used to
+// replace the saved login with nothing; now the last saved login is kept and
+// the slot is marked signedOut, so it is obvious which one needs a fresh sign-in.
 async function stashActive(st) {
   if (!st.activeId) return;
-  await embedActiveAvatar(st);
   const a = st.accounts.find((x) => x.id === st.activeId);
-  if (a) a.cookies = await snapshot();
+  if (!a) return;
+  const now = await snapshot();
+  if (!hasLogin(now)) { a.signedOut = true; return; }
+  await embedActiveAvatar(st);
+  a.cookies = now;
+  a.signedOut = false;
 }
 
 async function go(tabId) {
@@ -109,11 +119,17 @@ async function embedActiveAvatar(st) {
 
 const publicState = async () => {
   const st = await load();
-  if (await embedActiveAvatar(st)) await save({ accounts: st.accounts });
+  const li = await loggedIn();
+  let dirty = false;
+  // The active slot's mark follows the browser: signing in there clears it.
+  const a = st.accounts.find((x) => x.id === st.activeId);
+  if (a && !!a.signedOut !== !li) { a.signedOut = !li; dirty = true; }
+  if (li && (await embedActiveAvatar(st))) dirty = true;
+  if (dirty) await save({ accounts: st.accounts });
   return {
-    accounts: st.accounts.map(({ id, name, avatar, color }) => ({ id, name, avatar, color })),
+    accounts: st.accounts.map(({ id, name, avatar, color, signedOut }) => ({ id, name, avatar, color, signedOut: !!signedOut })),
     activeId: st.activeId,
-    loggedIn: await loggedIn(),
+    loggedIn: li,
   };
 };
 

@@ -80,6 +80,11 @@ saved account, the extension keeps a copy of those cookies. When you switch, it:
 Profile pictures are stored as small images inside the extension, because
 Grok only shows a profile picture to a browser signed in as that account.
 
+**Signed-out accounts.** If an account's login has ended (xAI signed it out, or
+you did), its circle turns grey with a dashed amber ring and says "signed out".
+Its last saved login is kept rather than replaced with nothing. Click it, sign
+in again, and the mark clears.
+
 ## Privacy and security
 
 - **Your saved logins are stored unencrypted** in this browser profile's
