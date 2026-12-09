@@ -11,6 +11,7 @@
 
 const DOMAINS = ["grok.com", "x.ai"];
 const ORIGINS = ["https://grok.com", "https://accounts.x.ai", "https://x.ai"];
+const GROK = "https://grok.com";
 const HOME = "https://grok.com/";
 const COLORS = ["#6553ee", "#e0533d", "#1f9d74", "#d48a00", "#2b7de9", "#b8459c", "#5b7083"];
 
@@ -57,10 +58,19 @@ async function restore(cookies) {
   }
 }
 
-async function clearSiteData() {
-  await chrome.browsingData
-    .remove({ origins: ORIGINS }, { localStorage: true, indexedDB: true, cacheStorage: true, serviceWorkers: true })
-    .catch(() => {});
+// Grok's service worker keeps ~158 MB of static assets in Cache Storage
+// (measured 2026-12-08: 1,434 files per build). Wiping that on every switch
+// made Grok download it all again, which is what made switching slow. The
+// account-specific part is the small app_shell_* cache (it holds the signed-in
+// handle); the page script deletes that itself and says so with keptAssets.
+// If it could not, everything is wiped as before.
+async function clearSiteData(keptAssets) {
+  const account = { localStorage: true, indexedDB: true };
+  const all = { ...account, cacheStorage: true, serviceWorkers: true };
+  const jobs = keptAssets
+    ? [[[GROK], account], [ORIGINS.filter((o) => o !== GROK), all]]
+    : [[ORIGINS, all]];
+  for (const [origins, what] of jobs) await chrome.browsingData.remove({ origins }, what).catch(() => {});
 }
 
 // Logged in = an x.ai session cookie is present. Name measured on 2026-11-14
@@ -136,14 +146,14 @@ const publicState = async () => {
 const ops = {
   state: publicState,
 
-  async switch({ id }, tabId) {
+  async switch({ id, keptAssets }, tabId) {
     const st = await load();
     if (id === st.activeId) return publicState();
     const target = st.accounts.find((x) => x.id === id);
     if (!target) throw new Error("no such account");
     await stashActive(st);
     await clearCookies();
-    await clearSiteData();
+    await clearSiteData(keptAssets);
     await restore(target.cookies);
     await save({ accounts: st.accounts, activeId: id });
     await go(tabId);
@@ -163,11 +173,11 @@ const ops = {
   },
 
   // Keep the active account, sign out of it locally, land on the login page.
-  async addAnother(_m, tabId) {
+  async addAnother({ keptAssets } = {}, tabId) {
     const st = await load();
     await stashActive(st);
     await clearCookies();
-    await clearSiteData();
+    await clearSiteData(keptAssets);
     await save({ accounts: st.accounts, activeId: null });
     await go(tabId);
     return publicState();

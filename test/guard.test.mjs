@@ -9,6 +9,7 @@ const src = readFileSync(new URL("../extension/background.js", import.meta.url),
 function world() {
   let jar = [];
   let gate = null;
+  const wipes = [];
   const store = {};
   const key = (c) => `${c.domain}|${c.path}|${c.name}`;
   const chrome = {
@@ -21,13 +22,13 @@ function world() {
       remove: async ({ url, name }) => { const h = new URL(url).hostname; jar = jar.filter((c) => !(c.name === name && c.domain.replace(/^\./, "") === h)); },
       set: async (d) => { const c = { domain: d.domain || new URL(d.url).hostname, hostOnly: !d.domain, path: d.path, name: d.name, value: d.value, secure: d.secure, httpOnly: d.httpOnly, sameSite: d.sameSite, expirationDate: d.expirationDate, session: !d.expirationDate }; jar = jar.filter((x) => key(x) !== key(c)); jar.push(c); },
     },
-    browsingData: { remove: async () => {} },
+    browsingData: { remove: async (o, what) => { wipes.push([[...o.origins], { ...what }]); } },
     tabs: { update: async () => {} },
     runtime: { onMessage: { addListener: () => {} } },
   };
   const ctx = vm.createContext({ chrome, console: { warn() {}, log() {} }, crypto, setTimeout: (f, ms) => setTimeout(f, ms).unref(), fetch: async () => { throw new Error("no network"); }, URL });
   vm.runInContext(src + "\n;globalThis.ops = ops;", ctx);
-  return { ops: ctx.ops, store, hold: () => { let open; gate = new Promise((r) => (open = r)); return open; }, signIn: (who) => { jar = jar.filter((c) => !/^sso/.test(c.name)); for (const n of ["sso", "sso-rw"]) jar.push({ domain: ".grok.com", hostOnly: false, path: "/", name: n, value: `${n}-of-${who}`, secure: true, httpOnly: true, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); jar.push({ domain: "grok.com", hostOnly: true, path: "/", name: "i18nextLng", value: "en", secure: false, httpOnly: false, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); },
+  return { ops: ctx.ops, store, wipes, hold: () => { let open; gate = new Promise((r) => (open = r)); return open; }, signIn: (who) => { jar = jar.filter((c) => !/^sso/.test(c.name)); for (const n of ["sso", "sso-rw"]) jar.push({ domain: ".grok.com", hostOnly: false, path: "/", name: n, value: `${n}-of-${who}`, secure: true, httpOnly: true, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); jar.push({ domain: "grok.com", hostOnly: true, path: "/", name: "i18nextLng", value: "en", secure: false, httpOnly: false, sameSite: "lax", expirationDate: Date.now() / 1000 + 86400 }); },
     signOut: () => { jar = jar.filter((c) => !/^sso/.test(c.name)); }, who: () => (jar.find((c) => c.name === "sso")?.value || "nobody").replace("sso-of-", "") };
 }
 const slot = (w, name) => w.store.accounts.find((a) => a.name === name);
@@ -93,5 +94,18 @@ await t("a slow status check cannot overwrite the login a switch just saved", as
   open(); await p1; await p2;
   assert.ok(slot(w, "B").cookies.some((c) => c.value === "sso-of-B2"), "B's fresh login was overwritten by a stale save");
   assert.equal(w.who(), "A");
+});
+await t("a switch that kept the assets never wipes grok.com's cache or service worker", async () => {
+  const w = await twoAccounts(); w.wipes.length = 0;
+  await w.ops.switch({ id: slot(w, "A").id, keptAssets: true }, 1);
+  const grok = w.wipes.filter(([o]) => o.includes("https://grok.com"));
+  assert.ok(grok.length && grok.every(([, k]) => k.localStorage && k.indexedDB && !k.cacheStorage && !k.serviceWorkers));
+  assert.equal(w.who(), "A");
+});
+
+await t("without that promise from the page, everything is wiped as before", async () => {
+  const w = await twoAccounts(); w.wipes.length = 0;
+  await w.ops.switch({ id: slot(w, "A").id }, 1);
+  assert.ok(w.wipes.some(([o, k]) => o.includes("https://grok.com") && k.cacheStorage && k.serviceWorkers && k.localStorage && k.indexedDB));
 });
 console.log(`${n} passed`);

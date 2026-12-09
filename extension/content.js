@@ -108,6 +108,16 @@
     res(r.ok ? r.state : null);
   }));
 
+  // Before a switch: drop every Grok cache except the big static assets_* ones,
+  // so the background can leave those in place (see clearSiteData). True only
+  // if nothing account-specific is left behind.
+  async function dropAccountCaches() {
+    try {
+      for (const k of await caches.keys()) if (!/^assets_/.test(k)) await caches.delete(k);
+      return (await caches.keys()).every((k) => /^assets_/.test(k));
+    } catch { return false; }
+  }
+
   // "@BoutaByte" -> "B": skip symbols so a handle isn't drawn as "@".
   const initials = (n) =>
     ((n || "").replace(/[^\p{L}\p{N}\s]+/gu, "").trim() || "?")
@@ -307,7 +317,7 @@
   async function switchTo(acc) {
     if (acc.id === state.activeId) { open = false; render(); return; }
     busy.classList.add("show");
-    const s = await send({ op: "switch", id: acc.id });
+    const s = await send({ op: "switch", id: acc.id, keptAssets: await dropAccountCaches() });
     if (!s) busy.classList.remove("show"); // on success the page reloads
   }
 
@@ -333,7 +343,7 @@
     } else {
       if (!confirm("Sign in to another Grok account?\n\nThe current account stays saved — you can switch back to it any time.")) return;
       busy.textContent = "Opening sign-in…"; busy.classList.add("show");
-      await send({ op: "addAnother" });
+      await send({ op: "addAnother", keptAssets: await dropAccountCaches() });
     }
   }
 
